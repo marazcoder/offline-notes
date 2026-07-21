@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Offline Notes</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box}
+        body{font-family:'Segoe UI',sans-serif;background:#0f172a;min-height:100vh;color:#fff}
+        .header{background:rgba(255,255,255,0.03);border-bottom:1px solid rgba(255,255,255,0.06);padding:16px 20px;display:flex;justify-content:space-between;align-items:center}
+        .header h1{font-size:18px}
+        .btn{padding:8px 16px;border:none;border-radius:8px;font-size:13px;cursor:pointer}
+        .btn-primary{background:#8b5cf6;color:#fff}
+        .btn-danger{background:#ef4444;color:#fff}
+        .container{padding:20px;max-width:600px;margin:0 auto}
+        .note-editor{background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:14px;padding:20px;margin-bottom:20px;display:none}
+        .note-editor.show{display:block}
+        .note-editor input,.note-editor textarea{width:100%;padding:12px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);border-radius:8px;color:#fff;outline:none;margin-bottom:10px;font-size:14px}
+        .note-editor input:focus,.note-editor textarea:focus{border-color:#8b5cf6}
+        .note-editor textarea{min-height:150px;resize:vertical;font-family:inherit}
+        .note-editor input::placeholder,.note-editor textarea::placeholder{color:rgba(255,255,255,0.3)}
+        .notes-list{display:flex;flex-direction:column;gap:10px}
+        .note-card{background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.06);border-radius:12px;padding:16px;cursor:pointer;transition:all 0.2s}
+        .note-card:hover{border-color:rgba(139,92,246,0.3)}
+        .note-title{font-weight:600;margin-bottom:6px;font-size:15px}
+        .note-preview{color:rgba(255,255,255,0.4);font-size:13px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+        .note-date{color:rgba(255,255,255,0.3);font-size:11px;margin-top:8px}
+        .note-actions{display:flex;gap:8px;margin-top:8px}
+        .note-actions button{padding:4px 10px;font-size:11px}
+        .empty{text-align:center;padding:60px 20px;color:rgba(255,255,255,0.3)}
+        .empty i{font-size:48px;margin-bottom:12px;display:block}
+        .search-box{margin-bottom:16px}
+        .search-box input{width:100%;padding:12px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);border-radius:10px;color:#fff;outline:none;font-size:14px}
+        .search-box input:focus{border-color:#8b5cf6}
+        .search-box input::placeholder{color:rgba(255,255,255,0.3)}
+        .note-count{color:rgba(255,255,255,0.3);font-size:12px;margin-bottom:12px}
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1><i class="bi bi-journal-text"></i> Offline Notes</h1>
+        <button class="btn btn-primary" onclick="toggleEditor()"><i class="bi bi-plus-lg"></i> Yeni Not</button>
+    </div>
+
+    <div class="container">
+        <div class="note-editor" id="editor">
+            <input type="text" id="noteTitle" placeholder="Not başlığı">
+            <textarea id="noteContent" placeholder="Notunuzu yazın..."></textarea>
+            <input type="hidden" id="noteId">
+            <div style="display:flex;gap:8px">
+                <button class="btn btn-primary" onclick="saveNote()">Kaydet</button>
+                <button class="btn btn-danger" onclick="toggleEditor()">İptal</button>
+            </div>
+        </div>
+
+        <div class="search-box">
+            <input type="text" id="searchInput" placeholder="Notlarda ara..." oninput="renderNotes()">
+        </div>
+
+        <div class="note-count" id="noteCount">0 not</div>
+        <div class="notes-list" id="notesList"></div>
+    </div>
+
+    <script>
+    let notes = JSON.parse(localStorage.getItem('offlineNotes') || '[]');
+    let editingId = null;
+
+    function renderNotes() {
+        const query = document.getElementById('searchInput').value.toLowerCase();
+        const filtered = notes.filter(n =>
+            n.title.toLowerCase().includes(query) || n.content.toLowerCase().includes(query)
+        ).sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+
+        document.getElementById('noteCount').textContent = `${filtered.length} not`;
+        const list = document.getElementById('notesList');
+
+        if (filtered.length === 0) {
+            list.innerHTML = '<div class="empty"><i class="bi bi-journal"></i><div>Henüz not yok</div></div>';
+            return;
+        }
+
+        list.innerHTML = filtered.map(note => `
+            <div class="note-card" onclick="editNote(${note.id})">
+                <div class="note-title">${escapeHtml(note.title)}</div>
+                <div class="note-preview">${escapeHtml(note.content)}</div>
+                <div class="note-date">${new Date(note.updatedAt).toLocaleDateString('tr-TR')}</div>
+                <div class="note-actions">
+                    <button class="btn btn-primary" onclick="event.stopPropagation();editNote(${note.id})">Düzenle</button>
+                    <button class="btn btn-danger" onclick="event.stopPropagation();deleteNote(${note.id})">Sil</button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function toggleEditor() {
+        const editor = document.getElementById('editor');
+        editor.classList.toggle('show');
+        if (!editor.classList.contains('show')) {
+            document.getElementById('noteTitle').value = '';
+            document.getElementById('noteContent').value = '';
+            document.getElementById('noteId').value = '';
+            editingId = null;
+        }
+    }
+
+    function saveNote() {
+        const title = document.getElementById('noteTitle').value.trim();
+        const content = document.getElementById('noteContent').value.trim();
+        if (!title || !content) { alert('Başlık ve içerik gerekli.'); return; }
+
+        if (editingId) {
+            const note = notes.find(n => n.id === editingId);
+            if (note) { note.title = title; note.content = content; note.updatedAt = new Date().toISOString(); }
+        } else {
+            notes.push({ id: Date.now(), title, content, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+        }
+
+        saveToStorage();
+        toggleEditor();
+        renderNotes();
+    }
+
+    function editNote(id) {
+        const note = notes.find(n => n.id === id);
+        if (!note) return;
+        editingId = id;
+        document.getElementById('noteTitle').value = note.title;
+        document.getElementById('noteContent').value = note.content;
+        document.getElementById('editor').classList.add('show');
+    }
+
+    function deleteNote(id) {
+        if (!confirm('Silmek istediğinize emin misiniz?')) return;
+        notes = notes.filter(n => n.id !== id);
+        saveToStorage();
+        renderNotes();
+    }
+
+    function saveToStorage() { localStorage.setItem('offlineNotes', JSON.stringify(notes)); }
+    function escapeHtml(text) { const div = document.createElement('div'); div.textContent = text; return div.innerHTML; }
+
+    renderNotes();
+    </script>
+</body>
+</html>
